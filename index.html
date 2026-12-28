@@ -51,14 +51,14 @@ async function reportsPage(p){let [v,m]=await Promise.all([query('ventas','caja,
 async function enter(s){session=s;$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('userLabel').textContent=s.user.email;await render()}
 $('loginForm').onsubmit=async e=>{e.preventDefault();let b=e.target.querySelector('button');b.disabled=true;let {data,error}=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});b.disabled=false;if(error){msg($('loginMsg'),error.message,'error');return}await enter(data.session)};
 $('logout').onclick=async()=>{await db.auth.signOut();session=null;$('appView').classList.add('hidden');$('loginView').classList.remove('hidden');$('password').value=''};
-db.auth.getSession().then(({data})=>{if(data.session)enter(data.session)});
- let recoveryMode=false;
+let recoveryMode=false;
 
 db.auth.onAuthStateChange((event)=>{
   if(event==='PASSWORD_RECOVERY'){
     recoveryMode=true;
-    $('loginView').classList.remove('hidden');
     $('appView').classList.add('hidden');
+    $('loginView').classList.remove('hidden');
+
     $('loginView').innerHTML=`
       <h2>Restablecer contraseña</h2>
       <form id="recoveryForm" class="grid">
@@ -94,11 +94,20 @@ db.auth.onAuthStateChange((event)=>{
         return;
       }
 
-      msg($('recoveryMsg'),'Contraseña actualizada correctamente.','success');
+      msg($('recoveryMsg'),'Contraseña actualizada correctamente.','ok');
       await db.auth.signOut();
       recoveryMode=false;
       setTimeout(()=>location.reload(),2000);
     };
   }
 });
+
+const recoveryLink=new URLSearchParams(location.hash.slice(1)).get('type')==='recovery';
+
+db.auth.getSession().then(({data})=>{
+  if(data.session && !recoveryMode && !recoveryLink){
+    enter(data.session);
+  }
+});
+
 </script></body></html>
