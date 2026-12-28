@@ -111,12 +111,13 @@ async function salesPage(p){
    totalInput.value=sum.toFixed(2);
   }
 
-  function addRow(){
+function addRow(){
    let options='<option value="">Servicio / sin inventario</option>'+
-    products.map(x=>
-     <option value="${esc(x.id)}">${esc(x.nombre)} · Stock: ${Number(x.cantidad||0)}</option>
+    products.map(x =>
+      '<option value="' + esc(x.id) + '">' +
+      esc(x.nombre) + ' · Stock: ' + Number(x.cantidad || 0) +
+      '</option>'
     ).join('');
-
    $('saleItems').insertAdjacentHTML('beforeend',`
     <div class="sale-row panel" style="margin-bottom:10px">
      <div class="field">
