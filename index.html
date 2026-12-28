@@ -54,11 +54,11 @@ async function salesPage(p){
 
  let r=await query('ventas','*,pacientes(nombre,apellidos)','fecha');
 
- p.innerHTML=head('Ventas y recibos','<button id="newSale">+ Registrar venta</button>')+
+p.innerHTML=head('Ventas y recibos','<button id="newSale">+ Registrar venta</button>')+
  `<section class="panel">${
   (r.data||[]).length
   ?table(
-   ['Recibo','Cliente','Fecha','Caja','Total','Abono','Saldo'],
+   ['Recibo','Cliente','Fecha','Caja','Total','Abono','Saldo','Acción'],
    r.data.map(x=>[
     esc(x.numero_recibo||''),
     esc(x.cliente),
@@ -66,14 +66,80 @@ async function salesPage(p){
     esc(x.caja),
     money(x.total),
     money(x.abono),
-    money(x.saldo)
+    money(x.saldo),
+    `<div class="actions">
+      <button class="secondary" data-receipt="${x.id}">Ver recibo</button>
+      <button data-print="${x.id}">Imprimir</button>
+    </div>`
    ])
   )
   :'<div class="empty">No hay ventas registradas.</div>'
  }</section>`;
 
+ 
+ 
+p.querySelectorAll('[data-receipt]').forEach(b=>{
+ b.onclick=()=>showReceipt(b.dataset.receipt,false);
+});
+
+p.querySelectorAll('[data-print]').forEach(b=>{
+ b.onclick=()=>showReceipt(b.dataset.print,true);
+});
+
+async function showReceipt(id,print){
+ let [v,d]=await Promise.all([
+  db.from('ventas').select('*').eq('id',id).single(),
+  db.from('detalle_ventas').select('*').eq('venta_id',id)
+ ]);
+
+ if(v.error||d.error){
+  alert('No se pudo cargar el recibo.');
+  return;
+ }
+
+ let x=v.data;
+ let items=d.data||[];
+
+ let content=`
+ <div style="font-family:Arial;color:#222;padding:20px">
+  <h2 style="color:#155e9b;text-align:center">LABORATORIO COMUNITARIO</h2>
+  <p style="text-align:center">Salud visual · Servicio comunitario</p>
+  <p style="text-align:center">Tel. 0978969153</p>
+  <hr>
+  <h3>RECIBO ${esc(x.numero_recibo||'')}</h3>
+  <p><b>Cliente:</b> ${esc(x.cliente)}</p>
+  <p><b>Fecha:</b> ${esc(x.fecha)}</p>
+  <p><b>Caja:</b> ${esc(x.caja)}</p>
+  ${table(['Descripción','Cantidad','Precio','Total'],items.map(i=>[
+   esc(i.descripcion),i.cantidad,money(i.precio_unitario),money(i.total)
+  ]))}
+  <hr>
+  <p>Subtotal: ${money(x.subtotal)}</p>
+  <p><b>Total: ${money(x.total)}</b></p>
+  <p>Abono: ${money(x.abono)}</p>
+  <p><b>Saldo pendiente: ${money(x.saldo)}</b></p>
+  <p>Método de pago: ${esc(x.metodo_pago||'—')}</p>
+  <p>Observaciones: ${esc(x.observaciones||'—')}</p>
+  <hr>
+  <p style="text-align:center">Gracias por su confianza.</p>
+ </div>`;
+
+ if(print){
+  let w=window.open('','_blank');
+  if(!w){
+   alert('Permite las ventanas emergentes para imprimir.');
+   return;
+  }
+  w.document.write('<html><head><title>Recibo</title></head><body>'+content+'</body></html>');
+  w.document.close();
+  w.focus();
+  w.print();
+ }else{
+  modal('Recibo de venta',content);
+ }
+}
  $('newSale').onclick=()=>{
-  modal('Registrar venta',
+ modal('Registrar venta',
    form([
     field('paciente_id','Paciente (opcional)','select',false,[['','Sin asociar'],...po]),
     field('cliente','Nombre del cliente','text',true),
