@@ -45,7 +45,205 @@ async function measuresPage(p){let opts=await patientOptions(),r=await query('me
 async function ordersPage(p){let opts=await patientOptions(),r=await query('pedidos','*,pacientes(nombre,apellidos)','created_at');orders=r.data||[];let pay=orders.length?await db.from('resumen_pagos_pedidos').select('*').in('pedido_id',orders.map(x=>x.id)):{data:[]};let pm={};(pay.data||[]).forEach(x=>pm[x.pedido_id]=x);p.innerHTML=head('Pedidos','<button id="newOrder">+ Nuevo pedido</button>')+`<section class="panel">${orders.length?table(['Código','Paciente','Lente','Estado','Precio','Pagado','Saldo','Acción'],orders.map(x=>[esc(x.codigo||''),esc(x.pacientes?.nombre||''),esc(x.tipo_lente||''),`<span class="badge">${esc(x.estado)}</span>`,money(x.precio),money(pm[x.id]?.total_pagado),money(pm[x.id]?.saldo_pendiente),`<button class="secondary" data-pay="${x.id}">Registrar abono</button>`])):'<div class="empty">No hay pedidos registrados.</div>'}</section>`;$('newOrder').onclick=()=>{modal('Nuevo pedido',form([field('paciente_id','Paciente','select',true,opts),field('codigo','Código de pedido'),field('tipo_lente','Tipo de lente','select',true,['Monofocal','Bifocal','Progresivo','Ocupacional','Otros'].map(x=>[x,x])),field('material','Material','select',false,['CR-39 (resina)','Policarbonato','Alto índice','Trivex','Otros'].map(x=>[x,x])),field('tratamiento','Tratamiento','select',false,['Ninguno','Antirreflejo (AR)','Fotocromático','Transitions','Blue Block','Endurecido','Polarizado','Otros'].map(x=>[x,x])),field('fecha_pedido','Fecha de pedido','date',true,null,today()),field('fecha_entrega','Fecha de entrega','date'),field('estado','Estado','select',true,['Pendiente','En proceso','Listo para entregar','Entregado','Cancelado'].map(x=>[x,x])),field('precio','Precio total USD','number',true),field('observaciones','Observaciones','textarea')]));$('editForm').onsubmit=async e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));d.precio=Number(d.precio);let z=await save('pedidos',d);if(z.error){msg($('formMsg'),z.error.message,'error');return}closeModal();render()}};$('page').querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>addPayment(b.dataset.pay))}
 async function addPayment(id){let o=orders.find(x=>x.id===id);modal('Registrar abono',`<p class="muted">Pedido ${esc(o.codigo||'')} · Precio ${money(o.precio)}</p>`+form([field('monto','Monto del abono USD','number',true),field('fecha_abono','Fecha del abono','date',true,null,today()),field('metodo_pago','Método de pago','select',false,['Efectivo','Transferencia','Tarjeta','Otros'].map(x=>[x,x])),field('observaciones','Observaciones','textarea') ]));$('editForm').onsubmit=async e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));d.monto=Number(d.monto);d.pedido_id=id;d.fecha_abono=d.fecha_abono||today();let z=await save('abonos_pedidos',d);if(z.error){msg($('formMsg'),z.error.message,'error');return}closeModal();render()}}
 async function inventoryPage(p){let r=await query('productos');products=r.data||[];p.innerHTML=head('Inventario','<button id="newProduct">+ Nuevo producto</button>')+`<section class="panel">${products.length?table(['Producto','Categoría','Código','Costo','Precio','Cantidad','Stock mínimo'],products.map(x=>[esc(x.nombre),esc(x.categoria),esc(x.codigo),money(x.costo_compra),money(x.precio_venta),x.cantidad,x.stock_minimo??2])):'<div class="empty">No hay productos registrados.</div>'}</section>`;$('newProduct').onclick=()=>{modal('Registrar producto',form([field('nombre','Nombre del producto','text',true),field('categoria','Categoría'),field('codigo','Código'),field('costo_compra','Costo de compra USD','number'),field('precio_venta','Precio de venta USD','number'),field('cantidad','Cantidad','number',true),field('stock_minimo','Stock mínimo','number',true,null,'2')]));$('editForm').onsubmit=async e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));['costo_compra','precio_venta','cantidad','stock_minimo'].forEach(k=>d[k]=Number(d[k]||0));let z=await save('productos',d);if(z.error){msg($('formMsg'),z.error.message,'error');return}closeModal();render()}}}
-async function salesPage(p){let [po,pr]=await Promise.all([patientOptions(),query('productos')]);products=pr.data||[];let r=await query('ventas','*,pacientes(nombre,apellidos)','fecha');p.innerHTML=head('Ventas y recibos','<button id="newSale">+ Registrar venta</button>')+`<section class="panel">${(r.data||[]).length?table(['Recibo','Cliente','Fecha','Caja','Total','Abono','Saldo'],r.data.map(x=>[esc(x.numero_recibo||''),esc(x.cliente),x.fecha,esc(x.caja),money(x.total),money(x.abono),money(x.saldo)])):'<div class="empty">No hay ventas registradas.</div>'}</section>`;$('newSale').onclick=()=>{modal('Registrar venta',form([field('paciente_id','Paciente (opcional)','select',false,[['','Sin asociar'],...po]),field('cliente','Nombre del cliente','text',true),field('fecha','Fecha','date',true,null,today()),field('caja','Caja','select',true,cashNames),field('subtotal','Subtotal USD','number',true),field('total','Total USD','number',true),field('abono','Abono recibido USD','number',true),field('metodo_pago','Método de pago','select',false,['Efectivo','Transferencia','Tarjeta','Otros'].map(x=>[x,x])),field('observaciones','Observaciones','textarea')]));$('editForm').onsubmit=async e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));d.paciente_id=d.paciente_id||null;d.subtotal=Number(d.subtotal);d.total=Number(d.total);d.abono=Number(d.abono);d.saldo=Math.max(0,d.total-d.abono);d.numero_recibo='LC-'+Date.now().toString().slice(-8);let z=await save('ventas',d);if(z.error){msg($('formMsg'),z.error.message,'error');return}closeModal();render()}}}
+async function salesPage(p){
+ let [po,pr]=await Promise.all([
+  patientOptions(),
+  query('productos')
+ ]);
+ products=pr.data||[];
+
+ let r=await query('ventas','*,pacientes(nombre,apellidos)','fecha');
+
+ p.innerHTML=head('Ventas y recibos','<button id="newSale">+ Registrar venta</button>')+
+ `<section class="panel">${
+  (r.data||[]).length
+  ?table(
+   ['Recibo','Cliente','Fecha','Caja','Total','Abono','Saldo'],
+   r.data.map(x=>[
+    esc(x.numero_recibo||''),
+    esc(x.cliente),
+    x.fecha,
+    esc(x.caja),
+    money(x.total),
+    money(x.abono),
+    money(x.saldo)
+   ])
+  )
+  :'<div class="empty">No hay ventas registradas.</div>'
+ }</section>`;
+
+ $('newSale').onclick=()=>{
+  modal('Registrar venta',
+   form([
+    field('paciente_id','Paciente (opcional)','select',false,[['','Sin asociar'],...po]),
+    field('cliente','Nombre del cliente','text',true),
+    field('fecha','Fecha','date',true,null,today()),
+    field('caja','Caja','select',true,cashNames),
+    field('subtotal','Subtotal USD','number',true,null,'0'),
+    field('total','Total USD','number',true,null,'0'),
+    field('abono','Abono recibido USD','number',true,null,'0'),
+    field('metodo_pago','Método de pago','select',false,['Efectivo','Transferencia','Tarjeta','Otros'].map(x=>[x,x])),
+    field('observaciones','Observaciones','textarea')
+   ]).replace(
+    '<div class="full"><button>',
+    `<div class="full">
+      <h3>Productos de la venta</h3>
+      <div id="saleItems"></div>
+      <button type="button" class="secondary" id="addSaleItem">+ Agregar producto</button>
+     </div>
+     <div class="full"><button>`
+   )
+  );
+
+  const subtotalInput=$('editForm').elements.subtotal;
+  const totalInput=$('editForm').elements.total;
+  subtotalInput.readOnly=true;
+  totalInput.readOnly=true;
+
+  function updateTotals(){
+   let sum=0;
+   $('saleItems').querySelectorAll('.sale-row').forEach(row=>{
+    let qty=Number(row.querySelector('.sale-qty').value||0);
+    let price=Number(row.querySelector('.sale-price').value||0);
+    sum+=qty*price;
+   });
+   subtotalInput.value=sum.toFixed(2);
+   totalInput.value=sum.toFixed(2);
+  }
+
+  function addRow(){
+   let options='<option value="">Servicio / sin inventario</option>'+
+    products.map(x=>
+     <option value="${esc(x.id)}">${esc(x.nombre)} · Stock: ${Number(x.cantidad||0)}</option>
+    ).join('');
+
+   $('saleItems').insertAdjacentHTML('beforeend',`
+    <div class="sale-row panel" style="margin-bottom:10px">
+     <div class="field">
+      <label>Producto del inventario</label>
+      <select class="sale-product">${options}</select>
+     </div>
+     <div class="field">
+      <label>Descripción</label>
+      <input class="sale-desc" type="text" required placeholder="Producto o servicio">
+     </div>
+     <div class="grid">
+      <div class="field">
+       <label>Cantidad</label>
+       <input class="sale-qty" type="number" min="1" step="1" value="1" required>
+      </div>
+      <div class="field">
+       <label>Precio unitario USD</label>
+       <input class="sale-price" type="number" min="0" step="0.01" value="0" required>
+      </div>
+     </div>
+     <button type="button" class="secondary sale-remove">Quitar producto</button>
+    </div>
+   `);
+
+   let row=$('saleItems').lastElementChild;
+   let select=row.querySelector('.sale-product');
+   let desc=row.querySelector('.sale-desc');
+   let price=row.querySelector('.sale-price');
+   let qty=row.querySelector('.sale-qty');
+
+   select.onchange=()=>{
+    let product=products.find(x=>x.id===select.value);
+    if(product){
+     desc.value=product.nombre;
+     price.value=Number(product.precio_venta||0).toFixed(2);
+    }
+    updateTotals();
+   };
+
+   [price,qty].forEach(el=>el.oninput=updateTotals);
+
+   row.querySelector('.sale-remove').onclick=()=>{
+    row.remove();
+    updateTotals();
+   };
+
+   updateTotals();
+  }
+
+  $('addSaleItem').onclick=addRow;
+  addRow();
+
+  $('editForm').onsubmit=async e=>{
+   e.preventDefault();
+
+   let d=Object.fromEntries(new FormData(e.target));
+   let items=[];
+   let stockUsado={};
+
+   for(let row of $('saleItems').querySelectorAll('.sale-row')){
+    let productId=row.querySelector('.sale-product').value||null;
+    let descripcion=row.querySelector('.sale-desc').value.trim();
+    let cantidad=Number(row.querySelector('.sale-qty').value);
+    let precio=Number(row.querySelector('.sale-price').value);
+
+    if(!descripcion||!Number.isInteger(cantidad)||cantidad<1||!Number.isFinite(precio)||precio<0){
+     msg($('formMsg'),'Revisa la descripción, cantidad y precio de cada producto.','error');
+     return;
+    }
+
+    if(productId){
+     stockUsado[productId]=(stockUsado[productId]||0)+cantidad;
+    }
+
+    items.push({
+     producto_id:productId,
+     descripcion,
+     cantidad,
+     precio_unitario:precio
+    });
+   }
+
+   if(!items.length){
+    msg($('formMsg'),'Agrega al menos un producto o servicio.','error');
+    return;
+   }
+
+   for(let id of Object.keys(stockUsado)){
+    let product=products.find(x=>x.id===id);
+    if(!product||stockUsado[id]>Number(product.cantidad||0)){
+     msg($('formMsg'),'Stock insuficiente para: '+(product?.nombre||'un producto')+'.','error');
+     return;
+    }
+   }
+
+   d.paciente_id=d.paciente_id||null;
+   d.subtotal=Number(d.subtotal);
+   d.total=Number(d.total);
+   d.abono=Number(d.abono);
+
+   if(!Number.isFinite(d.abono)||d.abono<0||d.abono>d.total){
+    msg($('formMsg'),'El abono no puede ser negativo ni superar el total.','error');
+    return;
+   }
+
+   d.saldo=Number((d.total-d.abono).toFixed(2));
+   d.numero_recibo='LC-'+Date.now().toString().slice(-8);
+
+   let button=e.target.querySelector('button[type="submit"],button:not([type])');
+   if(button)button.disabled=true;
+
+   let z=await db.rpc('registrar_venta_con_inventario',{
+    p_venta:d,
+    p_items:items
+   });
+
+   if(z.error){
+    if(button)button.disabled=false;
+    msg($('formMsg'),z.error.message,'error');
+    return;
+   }
+
+   closeModal();
+   render();
+  };
+ };
+}
 async function cashPage(p){let r=await query('movimientos_caja','*','fecha');p.innerHTML=head('Cajas','<button id="newMove">+ Nuevo movimiento</button>')+`<section class="panel"><div class="tabs"><span class="badge">Caja Óptica</span><span class="badge">Caja Laboratorio Comunitario</span></div>${(r.data||[]).length?table(['Fecha','Caja','Tipo','Concepto','Monto','Método'],r.data.map(x=>[x.fecha,x.caja==='Optica'?'Óptica':esc(x.caja),x.tipo,esc(x.concepto),money(x.monto),esc(x.metodo_pago||'')])):'<div class="empty">No hay movimientos registrados.</div>'}</section>`;$('newMove').onclick=()=>{modal('Nuevo movimiento de caja',form([field('fecha','Fecha','date',true,null,today()),field('caja','Caja','select',true,cashNames),field('tipo','Tipo','select',true,['Ingreso','Egreso'].map(x=>[x,x])),field('concepto','Concepto','text',true),field('monto','Monto USD','number',true),field('metodo_pago','Método de pago','select',false,['Efectivo','Transferencia','Tarjeta','Otros'].map(x=>[x,x])),field('observaciones','Observaciones','textarea')]));$('editForm').onsubmit=async e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));d.monto=Number(d.monto);let z=await save('movimientos_caja',d);if(z.error){msg($('formMsg'),z.error.message,'error');return}closeModal();render()}}}
 async function reportsPage(p){let [v,m]=await Promise.all([query('ventas','caja,total,fecha','fecha'),query('movimientos_caja','caja,tipo,monto,fecha','fecha')]);let out={Optica:{ventas:0,ingresos:0,egresos:0},'Laboratorio Comunitario':{ventas:0,ingresos:0,egresos:0}};(v.data||[]).forEach(x=>{if(out[x.caja])out[x.caja].ventas+=Number(x.total||0)});(m.data||[]).forEach(x=>{if(out[x.caja])out[x.caja][x.tipo==='Ingreso'?'ingresos':'egresos']+=Number(x.monto||0)});p.innerHTML=head('Informes','<button class="secondary" onclick="window.print()">Imprimir / PDF</button>')+Object.entries(out).map(([k,x])=>`<section class="panel"><h3>${k==='Optica'?'Óptica':k}</h3><div class="stats"><div class="stat"><small>Ventas</small><strong>${money(x.ventas)}</strong></div><div class="stat"><small>Ingresos</small><strong>${money(x.ingresos)}</strong></div><div class="stat"><small>Egresos</small><strong>${money(x.egresos)}</strong></div><div class="stat"><small>Balance caja</small><strong>${money(x.ingresos-x.egresos)}</strong></div></div></section>`).join('')}
 async function enter(s){session=s;$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('userLabel').textContent=s.user.email;await render()}
