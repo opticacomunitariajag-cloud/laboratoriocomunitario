@@ -108,7 +108,7 @@ async function showReceipt(id,print){
   <hr>
   <h3>RECIBO ${esc(x.numero_recibo||'')}</h3>
   <p><b>Cliente:</b> ${esc(x.cliente)}</p>
- <p><b>Fecha:</b> ${x.fecha ? new Date(x.fecha).toLocaleDateString('es-EC',{timeZone:'UTC'}) : '—'}</p>
+  <p><b>Fecha:</b> ${x.fecha ? new Date(x.fecha).toLocaleDateString('es-EC',{timeZone:'UTC'}) : '—'}</p>
   <p><b>Caja:</b> ${esc(x.caja)}</p>
   ${table(['Descripción','Cantidad','Precio','Total'],items.map(i=>[
    esc(i.descripcion),i.cantidad,money(i.precio_unitario),money(i.total)
