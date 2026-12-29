@@ -135,56 +135,80 @@ async function measuresPage(p){let opts=await patientOptions(),r=await query('me
 async function ordersPage(p){let opts=await patientOptions(),r=await query('pedidos','*,pacientes(nombre,apellidos)','created_at');orders=r.data||[];let pay=orders.length?await db.from('resumen_pagos_pedidos').select('*').in('pedido_id',orders.map(x=>x.id)):{data:[]};let pm={};(pay.data||[]).forEach(x=>pm[x.pedido_id]=x);p.innerHTML=head('Pedidos','<button id="newOrder">+ Nuevo pedido</button>')+`<section class="panel">${orders.length?table(['Código','Paciente','Lente','Estado','Precio','Pagado','Saldo','Acción'],orders.map(x=>[esc(x.codigo||''),esc(x.pacientes?.nombre||''),esc(x.tipo_lente||''),`<span class="badge">${esc(x.estado)}</span>`,money(x.precio),money(pm[x.id]?.total_pagado),money(pm[x.id]?.saldo_pendiente),`<button class="secondary" data-pay="${x.id}">Registrar abono</button>`])):'<div class="empty">No hay pedidos registrados.</div>'}</section>`;$('newOrder').onclick=()=>{modal('Nuevo pedido',form([field('paciente_id','Paciente','select',true,opts),field('codigo','Código de pedido'),field('tipo_lente','Tipo de lente','select',true,['Monofocal','Bifocal','Progresivo','Ocupacional','Otros'].map(x=>[x,x])),field('material','Material','select',false,['CR-39 (resina)','Policarbonato','Alto índice','Trivex','Otros'].map(x=>[x,x])),field('tratamiento','Tratamiento','select',false,['Ninguno','Antirreflejo (AR)','Fotocromático','Transitions','Blue Block','Endurecido','Polarizado','Otros'].map(x=>[x,x])),field('fecha_pedido','Fecha de pedido','date',true,null,today()),field('fecha_entrega','Fecha de entrega','date'),field('estado','Estado','select',true,['Pendiente','En proceso','Listo para entregar','Entregado','Cancelado'].map(x=>[x,x])),field('precio','Precio total USD','number',true),field('observaciones','Observaciones','textarea')]));$('editForm').onsubmit=async e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));d.precio=Number(d.precio);let z=await save('pedidos',d);if(z.error){msg($('formMsg'),z.error.message,'error');return}closeModal();render()}};$('page').querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>addPayment(b.dataset.pay))}
 async function addPayment(id){let o=orders.find(x=>x.id===id);modal('Registrar abono',`<p class="muted">Pedido ${esc(o.codigo||'')} · Precio ${money(o.precio)}</p>`+form([field('monto','Monto del abono USD','number',true),field('fecha_abono','Fecha del abono','date',true,null,today()),field('metodo_pago','Método de pago','select',false,['Efectivo','Transferencia','Tarjeta','Otros'].map(x=>[x,x])),field('observaciones','Observaciones','textarea') ]));$('editForm').onsubmit=async e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));d.monto=Number(d.monto);d.pedido_id=id;d.fecha_abono=d.fecha_abono||today();let z=await save('abonos_pedidos',d);if(z.error){msg($('formMsg'),z.error.message,'error');return}closeModal();render()}}
 
+
 async function inventoryPage(p){
  let r=await query('productos');
  products=r.data||[];
 
  p.innerHTML=head('Inventario','<button id="newProduct">+ Nuevo producto</button>')+
- `<section class="panel">${products.length?
- table(['Producto','Categoría','Código','Costo','Precio','Cantidad','Stock mínimo','Acción'],
- products.map(x=>[
-  esc(x.nombre),
-  esc(x.categoria),
-  esc(x.codigo),
-  money(x.costo_compra),
-  money(x.precio_venta),
-  x.cantidad,
-  x.stock_minimo??2,
-  `<button class="secondary" data-edit-product="${x.id}">Editar</button>`
- ])):
- '<div class="empty">No hay productos registrados.</div>'}</section>`;
+ `<section class="panel">
+  <div class="toolbar">
+   <input id="productSearch" placeholder="Buscar producto por nombre o código...">
+   <span class="muted" id="productCount"></span>
+  </div>
+  <div id="productRows"></div>
+ </section>`;
 
- p.querySelectorAll('[data-edit-product]').forEach(b=>{
-  b.onclick=()=>{
-   let x=products.find(a=>a.id===b.dataset.editProduct);
+ function draw(term=''){
+  let rows=products.filter(x=>
+   (String(x.nombre||'')+' '+String(x.codigo||''))
+   .toLowerCase().includes(term.toLowerCase())
+  );
 
-   modal('Editar producto',form([
-    field('nombre','Nombre del producto','text',true,null,x.nombre||''),
-    field('categoria','Categoría','text',false,null,x.categoria||''),
-    field('codigo','Código','text',false,null,x.codigo||''),
-    field('costo_compra','Costo de compra USD','number',false,null,x.costo_compra??0),
-    field('precio_venta','Precio de venta USD','number',false,null,x.precio_venta??0),
-    field('cantidad','Cantidad','number',true,null,String(x.cantidad??0)),
-    field('stock_minimo','Stock mínimo','number',true,null,String(x.stock_minimo??2))
-   ]));
+  $('productCount').textContent=rows.length+' productos';
 
-   $('editForm').onsubmit=async e=>{
-    e.preventDefault();
-    let d=Object.fromEntries(new FormData(e.target));
-    ['costo_compra','precio_venta','cantidad','stock_minimo'].forEach(k=>d[k]=Number(d[k]||0));
+  $('productRows').innerHTML=rows.length?
+   table(
+    ['Producto','Categoría','Código','Costo','Precio','Cantidad','Stock mínimo','Acción'],
+    rows.map(x=>[
+     esc(x.nombre),
+     esc(x.categoria),
+     esc(x.codigo),
+     money(x.costo_compra),
+     money(x.precio_venta),
+     x.cantidad,
+     x.stock_minimo??2,
+     `<button class="secondary" data-edit-product="${x.id}">Editar</button>`
+    ])
+   ):
+   '<div class="empty">No se encontraron productos.</div>';
 
-    let z=await updateRecord('productos',x.id,d);
+  $('productRows').querySelectorAll('[data-edit-product]').forEach(b=>{
+   b.onclick=()=>{
+    let x=products.find(a=>a.id===b.dataset.editProduct);
 
-    if(z.error){
-     msg($('formMsg'),z.error.message,'error');
-     return;
-    }
+    modal('Editar producto',form([
+     field('nombre','Nombre del producto','text',true,null,x.nombre||''),
+     field('categoria','Categoría','text',false,null,x.categoria||''),
+     field('codigo','Código','text',false,null,x.codigo||''),
+     field('costo_compra','Costo de compra USD','number',false,null,x.costo_compra??0),
+     field('precio_venta','Precio de venta USD','number',false,null,x.precio_venta??0),
+     field('cantidad','Cantidad','number',true,null,String(x.cantidad??0)),
+     field('stock_minimo','Stock mínimo','number',true,null,String(x.stock_minimo??2))
+    ]));
 
-    closeModal();
-    render();
+    $('editForm').onsubmit=async e=>{
+     e.preventDefault();
+     let d=Object.fromEntries(new FormData(e.target));
+     ['costo_compra','precio_venta','cantidad','stock_minimo']
+      .forEach(k=>d[k]=Number(d[k]||0));
+
+     let z=await updateRecord('productos',x.id,d);
+
+     if(z.error){
+      msg($('formMsg'),z.error.message,'error');
+      return;
+     }
+
+     closeModal();
+     render();
+    };
    };
-  };
- });
+  });
+ }
+
+ $('productSearch').oninput=e=>draw(e.target.value);
+ draw();
 
  $('newProduct').onclick=()=>{
   modal('Registrar producto',form([
@@ -200,7 +224,8 @@ async function inventoryPage(p){
   $('editForm').onsubmit=async e=>{
    e.preventDefault();
    let d=Object.fromEntries(new FormData(e.target));
-   ['costo_compra','precio_venta','cantidad','stock_minimo'].forEach(k=>d[k]=Number(d[k]||0));
+   ['costo_compra','precio_venta','cantidad','stock_minimo']
+    .forEach(k=>d[k]=Number(d[k]||0));
 
    let z=await save('productos',d);
 
@@ -214,6 +239,7 @@ async function inventoryPage(p){
   };
  };
 }
+
 
 async function salesPage(p){
  let [po,pr]=await Promise.all([
