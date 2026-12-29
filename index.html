@@ -170,8 +170,8 @@ async function inventoryPage(p){
     `<div class="actions">
  <button class="secondary" data-edit-product="${x.id}">Editar</button>
  <button data-adjust-product="${x.id}">Ajustar stock</button>
-</div>`
-Number(x.cantidad||0)<=0
+     </div>`,
+     Number(x.cantidad||0)<=0
  ? '<span class="badge" style="background:#ffe5e5;color:#a33131">Agotado</span>'
  : Number(x.cantidad||0)<=Number(x.stock_minimo??2)
  ? '<span class="badge" style="background:#fff1d6;color:#946000">Stock bajo</span>'
