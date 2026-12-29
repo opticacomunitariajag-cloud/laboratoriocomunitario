@@ -167,7 +167,10 @@ async function inventoryPage(p){
      money(x.costo_compra),
      money(x.precio_venta),
      x.cantidad,
-     x.stock_minimo??2,
+    `<div class="actions">
+ <button class="secondary" data-edit-product="${x.id}">Editar</button>
+ <button data-adjust-product="${x.id}">Ajustar stock</button>
+</div>`
 Number(x.cantidad||0)<=0
  ? '<span class="badge" style="background:#ffe5e5;color:#a33131">Agotado</span>'
  : Number(x.cantidad||0)<=Number(x.stock_minimo??2)
