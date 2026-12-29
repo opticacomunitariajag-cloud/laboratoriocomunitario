@@ -181,7 +181,53 @@ Number(x.cantidad||0)<=0
    ):
    '<div class="empty">No se encontraron productos.</div>';
 
-  $('productRows').querySelectorAll('[data-edit-product]').forEach(b=>{
+  
+  $('productRows').querySelectorAll('[data-adjust-product]').forEach(b=>{
+   b.onclick=()=>{
+    let x=products.find(a=>a.id===b.dataset.adjustProduct);
+
+    modal('Ajustar existencias',form([
+     field('tipo','Movimiento','select',true,[
+      ['entrada','Entrada de productos'],
+      ['salida','Salida de productos']
+     ]),
+     field('cantidad','Cantidad','number',true,null,'1')
+    ]));
+
+    $('editForm').onsubmit=async e=>{
+     e.preventDefault();
+
+     let d=Object.fromEntries(new FormData(e.target));
+     let cantidad=Number(d.cantidad);
+
+     if(!Number.isInteger(cantidad)||cantidad<=0){
+      msg($('formMsg'),'Ingresa una cantidad entera mayor que cero.','error');
+      return;
+     }
+
+     let actual=Number(x.cantidad||0);
+     let nueva=d.tipo==='entrada'
+      ?actual+cantidad
+      :actual-cantidad;
+
+     if(nueva<0){
+      msg($('formMsg'),'No hay existencias suficientes para esa salida.','error');
+      return;
+     }
+
+     let z=await updateRecord('productos',x.id,{cantidad:nueva});
+
+     if(z.error){
+      msg($('formMsg'),z.error.message,'error');
+      return;
+     }
+
+     closeModal();
+     render();
+    };
+   };
+  });
+
    b.onclick=()=>{
     let x=products.find(a=>a.id===b.dataset.editProduct);
 
