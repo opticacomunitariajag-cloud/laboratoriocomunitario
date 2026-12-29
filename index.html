@@ -32,7 +32,24 @@ function form(fields,buttonText='Guardar'){return `<form class="grid" id="editFo
 function modal(title,body){$('modalRoot').innerHTML=`<div class="modalback" id="backdrop"><div class="modal"><div class="modalhead"><h3>${title}</h3><button class="secondary" id="closeModal">Cerrar</button></div>${body}</div></div>`;$('closeModal').onclick=closeModal;$('backdrop').onclick=e=>{if(e.target.id==='backdrop')closeModal()}}
 function closeModal(){$('modalRoot').innerHTML=''}
 async function query(table,select='*',order='created_at'){let q=db.from(table).select(select);if(order)q=q.order(order,{ascending:false});return await q.limit(250)}
-async function save(table,row){for(const k of Object.keys(row)){if(row[k]==='')row[k]=null}row.owner_id=session.user.id;return await db.from(table).insert(row).select().single()}
+async function save(table,row){
+ for(const k of Object.keys(row)){
+  if(row[k]==='')row[k]=null;
+ }
+ row.owner_id=session.user.id;
+ return await db.from(table).insert(row).select().single();
+}
+
+async function updateRecord(table,id,row){
+ for(const k of Object.keys(row)){
+  if(row[k]==='')row[k]=null;
+ }
+ return await db.from(table)
+  .update(row)
+  .eq('id',id)
+  .eq('owner_id',session.user.id);
+}
+ 
 function menu(){$('menu').innerHTML=navItems.map(n=>`<button data-n="${n}" class="${section===n?'active':''}">${n}</button>`).join('');$('menu').querySelectorAll('button').forEach(b=>b.onclick=()=>{section=b.dataset.n;render()})}
 async function render(){menu();let p=$('page');p.innerHTML='<div class="panel">Cargando información…</div>';try{if(section==='Inicio')await home(p);else if(section==='Pacientes')await patientsPage(p);else if(section==='Medidas visuales')await measuresPage(p);else if(section==='Pedidos')await ordersPage(p);else if(section==='Inventario')await inventoryPage(p);else if(section==='Ventas')await salesPage(p);else if(section==='Cajas')await cashPage(p);else await reportsPage(p)}catch(e){p.innerHTML=`<div class="panel"><div class="notice error">${esc(e.message||e)}</div></div>`}}
 function head(title,action=''){return `<div class="pagehead"><h2>${title}</h2>${action}</div>`}
