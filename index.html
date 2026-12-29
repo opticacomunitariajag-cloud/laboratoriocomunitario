@@ -159,7 +159,7 @@ async function inventoryPage(p){
 
   $('productRows').innerHTML=rows.length?
    table(
-    ['Producto','Categoría','Código','Costo','Precio','Cantidad','Stock mínimo','Acción'],
+    ['Producto','Categoría','Código','Costo','Precio','Cantidad','Stock mínimo','Estado','Acción'],
     rows.map(x=>[
      esc(x.nombre),
      esc(x.categoria),
@@ -168,6 +168,11 @@ async function inventoryPage(p){
      money(x.precio_venta),
      x.cantidad,
      x.stock_minimo??2,
+Number(x.cantidad||0)<=0
+ ? '<span class="badge" style="background:#ffe5e5;color:#a33131">Agotado</span>'
+ : Number(x.cantidad||0)<=Number(x.stock_minimo??2)
+ ? '<span class="badge" style="background:#fff1d6;color:#946000">Stock bajo</span>'
+ : '<span class="badge" style="background:#e5f5eb;color:#16794b">Disponible</span>',
      `<button class="secondary" data-edit-product="${x.id}">Editar</button>`
     ])
    ):
