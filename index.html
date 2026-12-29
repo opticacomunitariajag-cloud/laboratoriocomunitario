@@ -136,6 +136,7 @@ async function ordersPage(p){let opts=await patientOptions(),r=await query('pedi
 async function addPayment(id){let o=orders.find(x=>x.id===id);modal('Registrar abono',`<p class="muted">Pedido ${esc(o.codigo||'')} · Precio ${money(o.precio)}</p>`+form([field('monto','Monto del abono USD','number',true),field('fecha_abono','Fecha del abono','date',true,null,today()),field('metodo_pago','Método de pago','select',false,['Efectivo','Transferencia','Tarjeta','Otros'].map(x=>[x,x])),field('observaciones','Observaciones','textarea') ]));$('editForm').onsubmit=async e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));d.monto=Number(d.monto);d.pedido_id=id;d.fecha_abono=d.fecha_abono||today();let z=await save('abonos_pedidos',d);if(z.error){msg($('formMsg'),z.error.message,'error');return}closeModal();render()}}
 
 
+
 async function inventoryPage(p){
  let r=await query('productos');
  products=r.data||[];
@@ -167,21 +168,54 @@ async function inventoryPage(p){
      money(x.costo_compra),
      money(x.precio_venta),
      x.cantidad,
-    `<div class="actions">
- <button class="secondary" data-edit-product="${x.id}">Editar</button>
- <button data-adjust-product="${x.id}">Ajustar stock</button>
-     </div>`,
+     x.stock_minimo,
      Number(x.cantidad||0)<=0
- ? '<span class="badge" style="background:#ffe5e5;color:#a33131">Agotado</span>'
- : Number(x.cantidad||0)<=Number(x.stock_minimo??2)
- ? '<span class="badge" style="background:#fff1d6;color:#946000">Stock bajo</span>'
- : '<span class="badge" style="background:#e5f5eb;color:#16794b">Disponible</span>',
-     `<button class="secondary" data-edit-product="${x.id}">Editar</button>`
+      ? '<span class="badge" style="background:#ffe5e5;color:#a33131">Agotado</span>'
+      : Number(x.cantidad||0)<=Number(x.stock_minimo??2)
+      ? '<span class="badge" style="background:#fff1d6;color:#946000">Stock bajo</span>'
+      : '<span class="badge" style="background:#e5f5eb;color:#16794b">Disponible</span>',
+     `<div class="actions">
+      <button class="secondary" data-edit-product="${x.id}">Editar</button>
+      <button data-adjust-product="${x.id}">Ajustar stock</button>
+     </div>`
     ])
    ):
    '<div class="empty">No se encontraron productos.</div>';
 
-  
+  $('productRows').querySelectorAll('[data-edit-product]').forEach(b=>{
+   b.onclick=()=>{
+    let x=products.find(a=>a.id===b.dataset.editProduct);
+
+    modal('Editar producto',form([
+     field('nombre','Nombre del producto','text',true,null,x.nombre||''),
+     field('categoria','Categoría','text',false,null,x.categoria||''),
+     field('codigo','Código','text',false,null,x.codigo||''),
+     field('costo_compra','Costo de compra USD','number',false,null,x.costo_compra??0),
+     field('precio_venta','Precio de venta USD','number',false,null,x.precio_venta??0),
+     field('cantidad','Cantidad','number',true,null,String(x.cantidad??0)),
+     field('stock_minimo','Stock mínimo','number',true,null,String(x.stock_minimo??2))
+    ]));
+
+    $('editForm').onsubmit=async e=>{
+     e.preventDefault();
+     let d=Object.fromEntries(new FormData(e.target));
+
+     ['costo_compra','precio_venta','cantidad','stock_minimo']
+      .forEach(k=>d[k]=Number(d[k]||0));
+
+     let z=await updateRecord('productos',x.id,d);
+
+     if(z.error){
+      msg($('formMsg'),z.error.message,'error');
+      return;
+     }
+
+     closeModal();
+     render();
+    };
+   };
+  });
+
   $('productRows').querySelectorAll('[data-adjust-product]').forEach(b=>{
    b.onclick=()=>{
     let x=products.find(a=>a.id===b.dataset.adjustProduct);
@@ -206,9 +240,7 @@ async function inventoryPage(p){
      }
 
      let actual=Number(x.cantidad||0);
-     let nueva=d.tipo==='entrada'
-      ?actual+cantidad
-      :actual-cantidad;
+     let nueva=d.tipo==='entrada'?actual+cantidad:actual-cantidad;
 
      if(nueva<0){
       msg($('formMsg'),'No hay existencias suficientes para esa salida.','error');
@@ -216,38 +248,6 @@ async function inventoryPage(p){
      }
 
      let z=await updateRecord('productos',x.id,{cantidad:nueva});
-
-     if(z.error){
-      msg($('formMsg'),z.error.message,'error');
-      return;
-     }
-
-     closeModal();
-     render();
-    };
-   };
-  });
-
-   b.onclick=()=>{
-    let x=products.find(a=>a.id===b.dataset.editProduct);
-
-    modal('Editar producto',form([
-     field('nombre','Nombre del producto','text',true,null,x.nombre||''),
-     field('categoria','Categoría','text',false,null,x.categoria||''),
-     field('codigo','Código','text',false,null,x.codigo||''),
-     field('costo_compra','Costo de compra USD','number',false,null,x.costo_compra??0),
-     field('precio_venta','Precio de venta USD','number',false,null,x.precio_venta??0),
-     field('cantidad','Cantidad','number',true,null,String(x.cantidad??0)),
-     field('stock_minimo','Stock mínimo','number',true,null,String(x.stock_minimo??2))
-    ]));
-
-    $('editForm').onsubmit=async e=>{
-     e.preventDefault();
-     let d=Object.fromEntries(new FormData(e.target));
-     ['costo_compra','precio_venta','cantidad','stock_minimo']
-      .forEach(k=>d[k]=Number(d[k]||0));
-
-     let z=await updateRecord('productos',x.id,d);
 
      if(z.error){
       msg($('formMsg'),z.error.message,'error');
@@ -278,6 +278,7 @@ async function inventoryPage(p){
   $('editForm').onsubmit=async e=>{
    e.preventDefault();
    let d=Object.fromEntries(new FormData(e.target));
+
    ['costo_compra','precio_venta','cantidad','stock_minimo']
     .forEach(k=>d[k]=Number(d[k]||0));
 
@@ -293,6 +294,7 @@ async function inventoryPage(p){
   };
  };
 }
+
 
 
 async function salesPage(p){
