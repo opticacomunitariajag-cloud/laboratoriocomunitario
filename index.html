@@ -519,14 +519,14 @@ async function inventoryPage(p){
  `<section class="panel">${products.length?
  table(['Producto','Categoría','Código','Costo','Precio','Cantidad','Stock mínimo','Acción'],
  products.map(x=>[
- esc(x.nombre),
- esc(x.categoria),
- esc(x.codigo),
- money(x.costo_compra),
-money(x.precio_venta),
-x.cantidad,
-x.stock_minimo??2,
-`<button class="secondary" data-edit-product="${x.id}">Editar</button>`  
+  esc(x.nombre),
+  esc(x.categoria),
+  esc(x.codigo),
+  money(x.costo_compra),
+  money(x.precio_venta),
+  x.cantidad,
+  x.stock_minimo??2,
+  `<button class="secondary" data-edit-product="${x.id}">Editar</button>`
  ])):
  '<div class="empty">No hay productos registrados.</div>'}</section>`;
 
